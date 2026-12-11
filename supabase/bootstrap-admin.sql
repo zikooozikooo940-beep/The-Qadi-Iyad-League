@@ -1,0 +1,4 @@
+-- In Supabase Dashboard, open Authentication > Users and copy the ID
+-- of the administrator account you created. Replace the placeholder below,
+-- then run this statement in the SQL Editor:
+-- insert into public.league_admins (user_id) values ('PASTE-ADMIN-USER-UUID-HERE');

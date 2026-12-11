@@ -1,0 +1,89 @@
+create extension if not exists pgcrypto;
+
+create table if not exists public.teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text not null unique,
+  logo_url text,
+  is_placeholder boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.players (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  team_id uuid not null references public.teams(id) on delete cascade,
+  goals integer not null default 0 check (goals >= 0),
+  yellow_cards integer not null default 0 check (yellow_cards >= 0),
+  red_cards integer not null default 0 check (red_cards >= 0),
+  created_at timestamptz not null default now(),
+  unique (team_id, name)
+);
+
+create table if not exists public.matches (
+  id uuid primary key default gen_random_uuid(),
+  round text not null check (round in ('Preliminary', 'Quarter', 'Semi', 'Final')),
+  leg_type text not null check (leg_type in ('1st Leg', '2nd Leg', 'Single Match')),
+  tie_id text,
+  team1_id uuid references public.teams(id) on delete set null,
+  team2_id uuid references public.teams(id) on delete set null,
+  team1_score integer check (team1_score is null or team1_score >= 0),
+  team2_score integer check (team2_score is null or team2_score >= 0),
+  team1_penalties integer check (team1_penalties is null or team1_penalties >= 0),
+  team2_penalties integer check (team2_penalties is null or team2_penalties >= 0),
+  winner_id uuid references public.teams(id) on delete set null,
+  match_date timestamptz,
+  venue text,
+  status text not null default 'scheduled' check (status in ('scheduled', 'live', 'completed')),
+  bracket_slot integer check (bracket_slot is null or bracket_slot > 0),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.league_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.is_league_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.league_admins
+    where user_id = (select auth.uid())
+  );
+$$;
+
+revoke all on function public.is_league_admin() from public;
+grant execute on function public.is_league_admin() to anon, authenticated;
+revoke all on public.league_admins from anon, authenticated;
+grant select on public.league_admins to authenticated;
+
+alter table public.teams enable row level security;
+alter table public.players enable row level security;
+alter table public.matches enable row level security;
+alter table public.league_admins enable row level security;
+
+drop policy if exists "admins read own membership" on public.league_admins;
+create policy "admins read own membership" on public.league_admins for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists "public read teams" on public.teams;
+create policy "public read teams" on public.teams for select to anon, authenticated using (true);
+drop policy if exists "admins manage teams" on public.teams;
+create policy "admins manage teams" on public.teams for all to authenticated using (public.is_league_admin()) with check (public.is_league_admin());
+
+drop policy if exists "public read players" on public.players;
+create policy "public read players" on public.players for select to anon, authenticated using (true);
+drop policy if exists "admins manage players" on public.players;
+create policy "admins manage players" on public.players for all to authenticated using (public.is_league_admin()) with check (public.is_league_admin());
+
+drop policy if exists "public read matches" on public.matches;
+create policy "public read matches" on public.matches for select to anon, authenticated using (true);
+drop policy if exists "admins manage matches" on public.matches;
+create policy "admins manage matches" on public.matches for all to authenticated using (public.is_league_admin()) with check (public.is_league_admin());
+
+grant select on public.teams, public.players, public.matches to anon, authenticated;
+grant insert, update, delete on public.teams, public.players, public.matches to authenticated;

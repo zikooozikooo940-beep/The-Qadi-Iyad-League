@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowLeft, ArrowUpLeft, CalendarDays, ChevronDown, CirclePlay, Crown, Instagram, Menu, Shield, Sparkles, Trophy, Users, X } from 'lucide-react';
 import fallbackTeams from './data.js';
+import { deleteRows, hasAdminSession, insertRow, selectRows, signInAdmin, signOutAdmin, supabaseConfigured, updateRows } from './lib/supabaseRest.js';
 
 const crestBySlug = {
   'al-mujahidoun':`${import.meta.env.BASE_URL}logos/al-mujahidoun.jpeg`,'tareeq-al-rahma':`${import.meta.env.BASE_URL}logos/tareeq-al-rahma.jpeg`,
@@ -12,6 +13,21 @@ const crestBySlug = {
   'fursan-al-iman':`${import.meta.env.BASE_URL}logos/fursan-al-iman.png`,'noor-al-huda':`${import.meta.env.BASE_URL}logos/noor-al-huda.png`
 };
 const rounds = [['Preliminary','الدور التمهيدي'],['Quarter','ربع النهائي'],['Semi','نصف النهائي'],['Final','النهائي']];
+
+function teamFromDb(team) {
+  if (!team) return null;
+  return { ...team, _id: team.id, logoUrl: team.logo_url || '', isPlaceholder: team.is_placeholder, players: (team.players || []).map(player => ({ ...player, _id: player.id, teamId: player.team_id, yellowCards: player.yellow_cards, redCards: player.red_cards })) };
+}
+
+function matchFromDb(match) {
+  return { ...match, _id: match.id, legType: match.leg_type, tieId: match.tie_id, bracketSlot: match.bracket_slot,
+    team1Id: teamFromDb(match.team1), team2Id: teamFromDb(match.team2), winnerId: teamFromDb(match.winner),
+    team1Score: match.team1_score, team2Score: match.team2_score, team1Penalties: match.team1_penalties, team2Penalties: match.team2_penalties, matchDate: match.match_date };
+}
+
+function playerFromDb(player) {
+  return { ...player, _id: player.id, teamId: player.team, yellowCards: player.yellow_cards, redCards: player.red_cards };
+}
 
 function Crest({ team, large=false }) {
   const [failed, setFailed] = useState(false);
@@ -33,13 +49,17 @@ function App() {
 
   async function refresh() {
     try {
-      const apiBase = import.meta.env.VITE_API_URL || '/api';
-      const [teamRes, matchRes, statsRes] = await Promise.all([fetch(`${apiBase}/teams`),fetch(`${apiBase}/matches`),fetch(`${apiBase}/stats`)]);
-      if (!teamRes.ok || !matchRes.ok) throw new Error('تعذر الاتصال بالخادم. شغّل واجهة الموقع والـBackend معاً.');
-      const [teamData,matchData,statsData] = await Promise.all([teamRes.json(),matchRes.json(),statsRes.json()]);
-      setTeams(teamData.teams || []); setMatches(matchData.matches || []); setStats(statsData || {}); setError('');
+      if (!supabaseConfigured) throw new Error('SUPABASE_NOT_CONFIGURED');
+      const [teamData, matchData, scorerData] = await Promise.all([
+        selectRows('teams','select=*,players(*)&order=name.asc'),
+        selectRows('matches','select=*,team1:teams!matches_team1_id_fkey(*),team2:teams!matches_team2_id_fkey(*),winner:teams!matches_winner_id_fkey(*)&order=bracket_slot.asc'),
+        selectRows('players','select=*,team:teams(name)&goals=gt.0&order=goals.desc&limit=10')
+      ]);
+      const mappedTeams = (teamData || []).map(teamFromDb);
+      setTeams(mappedTeams); setMatches((matchData || []).map(matchFromDb));
+      setStats({ players: mappedTeams.reduce((sum, team) => sum + team.players.length, 0), topScorers: (scorerData || []).map(playerFromDb) }); setError('');
     } catch (e) {
-      if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
+      if (!supabaseConfigured) {
         setTeams(fallbackTeams.map((team,i)=>({_id:`static-${i}`, ...team, players:team.players.map((name,j)=>({_id:`static-${i}-${j}`,name,goals:0,yellowCards:0,redCards:0}))})));
         setMatches([]); setStats({players:fallbackTeams.reduce((sum,t)=>sum+t.players.length,0),topScorers:[]}); setError('');
       } else setError(e.message);
@@ -126,20 +146,18 @@ function App() {
   </div>;
 }
 
-function AdminManagement({teams,token,onRefresh}) {
+function AdminManagement({teams,onRefresh}) {
   const [teamId,setTeamId]=useState(teams[0]?._id||'');
   const team=teams.find(t=>t._id===teamId);
   const [teamForm,setTeamForm]=useState({name:'',logoUrl:''});
   const [playerForm,setPlayerForm]=useState({name:'',goals:0,yellowCards:0,redCards:0});
   const [editPlayer,setEditPlayer]=useState('');
   const [note,setNote]=useState('');
-  const headers={'Content-Type':'application/json',Authorization:`Bearer ${token}`};
-  async function request(url,method,body){const endpoint=import.meta.env.VITE_API_URL?url.replace(/^\/api/,import.meta.env.VITE_API_URL):url;const r=await fetch(endpoint,{method,headers,...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d}
-  async function saveTeam(e){e.preventDefault();setNote('');try{if(team)await request(`/api/admin/teams/${team._id}`,'PUT',{...teamForm,slug:team.slug});else{const d=await request('/api/admin/teams','POST',{...teamForm,slug:`team-${Date.now()}`});setTeamId(d.team._id)}setNote('تم حفظ بيانات الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
-  async function addPlayer(e){e.preventDefault();setNote('');try{await request('/api/admin/players','POST',{...playerForm,teamId});setPlayerForm({name:'',goals:0,yellowCards:0,redCards:0});setNote('تمت إضافة اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
-  async function savePlayer(e){e.preventDefault();setNote('');try{await request(`/api/admin/players/${editPlayer}`,'PUT',{...playerForm,goals:Number(playerForm.goals),yellowCards:Number(playerForm.yellowCards),redCards:Number(playerForm.redCards)});setEditPlayer('');setNote('تم تحديث اللاعب وإحصاءاته.');await onRefresh()}catch(err){setNote(err.message)}}
-  async function deletePlayer(id){try{await request(`/api/admin/players/${id}`,'DELETE');setNote('تم حذف اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
-  async function deleteTeam(){if(!team||!window.confirm(`حذف ${team.name} وجميع لاعبيه؟`))return;try{await request(`/api/admin/teams/${team._id}`,'DELETE');setTeamId(teams.find(t=>t._id!==team._id)?._id||'');setNote('تم حذف الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function saveTeam(e){e.preventDefault();setNote('');try{const values={name:team?teamForm.name||team.name:teamForm.name,logo_url:teamForm.logoUrl||team?.logo_url||null};if(team)await updateRows('teams',`id=eq.${team._id}`,values);else{const created=await insertRow('teams',{...values,slug:`team-${Date.now()}`});setTeamId(created[0]?.id||'')}setNote('تم حفظ بيانات الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function addPlayer(e){e.preventDefault();setNote('');try{await insertRow('players',{name:playerForm.name,team_id:teamId,goals:Number(playerForm.goals),yellow_cards:Number(playerForm.yellowCards),red_cards:Number(playerForm.redCards)});setPlayerForm({name:'',goals:0,yellowCards:0,redCards:0});setNote('تمت إضافة اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function savePlayer(e){e.preventDefault();setNote('');try{await updateRows('players',`id=eq.${editPlayer}`,{name:playerForm.name,goals:Number(playerForm.goals),yellow_cards:Number(playerForm.yellowCards),red_cards:Number(playerForm.redCards)});setEditPlayer('');setNote('تم تحديث اللاعب وإحصاءاته.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function deletePlayer(id){try{await deleteRows('players',`id=eq.${id}`);setNote('تم حذف اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function deleteTeam(){if(!team||!window.confirm(`حذف ${team.name} وجميع لاعبيه؟`))return;try{await deleteRows('teams',`id=eq.${team._id}`);setTeamId(teams.find(t=>t._id!==team._id)?._id||'');setNote('تم حذف الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
   function beginEdit(p){setEditPlayer(p._id);setPlayerForm({name:p.name,goals:p.goals||0,yellowCards:p.yellowCards||0,redCards:p.redCards||0})}
   return <div className="manage-panel"><label>الفريق<select value={teamId} onChange={e=>{setTeamId(e.target.value);setTeamForm({name:'',logoUrl:''});setEditPlayer('')}}><option value="">إنشاء فريق جديد</option>{teams.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>
     <form onSubmit={saveTeam}><div className="score-inputs"><label>اسم الفريق<input value={team?teamForm.name||team.name:teamForm.name} onChange={e=>setTeamForm({...teamForm,name:e.target.value})} required/></label><label>رابط الشعار<input value={team?teamForm.logoUrl||team.logoUrl:teamForm.logoUrl} onChange={e=>setTeamForm({...teamForm,logoUrl:e.target.value})} placeholder="/logos/team.jpeg"/></label></div><button className="button button-gold full-button">{team?'حفظ بيانات الفريق':'إضافة الفريق'}</button>{team&&<button type="button" className="delete-link" onClick={deleteTeam}>حذف الفريق وجميع لاعبيه</button>}</form>
@@ -149,20 +167,48 @@ function AdminManagement({teams,token,onRefresh}) {
 }
 
 function AdminModal({teams,matches,onClose,onRefresh}) {
-  const [token,setToken]=useState(sessionStorage.getItem('qadiAdminToken')||'');
-  const [form,setForm]=useState({username:'admin',password:'',error:'',busy:false});
+  const [loggedIn,setLoggedIn]=useState(false);
+  const [form,setForm]=useState({email:'',password:'',error:'',busy:false});
   const [tab,setTab]=useState('score');
   const [matchId,setMatchId]=useState('');
   const [score,setScore]=useState({team1Score:'',team2Score:'',team1Penalties:'',team2Penalties:''});
   const [newMatch,setNewMatch]=useState({round:'Preliminary',legType:'1st Leg',team1Id:'',team2Id:'',tieId:'tie-1',bracketSlot:1});
   const [message,setMessage]=useState('');
-  async function login(e){e.preventDefault();if(import.meta.env.PROD&&!import.meta.env.VITE_API_URL){setForm({...form,error:'لوحة المدير تحتاج إلى ربط خادم API. الموقع المنشور يعرض البيانات للقراءة فقط.'});return}setForm({...form,busy:true,error:''});try{const apiBase=import.meta.env.VITE_API_URL||'/api';const r=await fetch(`${apiBase}/admin/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:form.username,password:form.password})});const d=await r.json();if(!r.ok)throw new Error(d.message);sessionStorage.setItem('qadiAdminToken',d.token);setToken(d.token)}catch(err){setForm({...form,busy:false,error:err.message})}}
-  async function saveScore(e){e.preventDefault();setMessage('');try{const apiBase=import.meta.env.VITE_API_URL||'/api';const body=Object.fromEntries(Object.entries(score).map(([k,v])=>[k,v===''?null:Number(v)]));const r=await fetch(`${apiBase}/admin/match/${matchId}`,{method:'PUT',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.message);setMessage(d.match.winnerId?'تم حفظ النتيجة وتحديث المتأهل.':'تم حفظ نتيجة المباراة.');await onRefresh()}catch(err){setMessage(err.message)}}
-  async function createMatch(e){e.preventDefault();setMessage('');try{const apiBase=import.meta.env.VITE_API_URL||'/api';const r=await fetch(`${apiBase}/admin/matches`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(newMatch)});const d=await r.json();if(!r.ok)throw new Error(d.message);setMessage('تمت إضافة المباراة إلى الجدول.');await onRefresh()}catch(err){setMessage(err.message)}}
+  useEffect(()=>{hasAdminSession().then(setLoggedIn)},[]);
+  async function login(e){e.preventDefault();setForm({...form,busy:true,error:''});try{await signInAdmin(form.email,form.password);setLoggedIn(true)}catch(err){setForm({...form,busy:false,error:err.message})}}
+  async function saveScore(e){
+    e.preventDefault();setMessage('');
+    try {
+      const current=matches.find(match=>match._id===matchId);if(!current)throw new Error('اختر مباراة صالحة.');
+      const body=Object.fromEntries(Object.entries(score).map(([key,value])=>[key,value===''?null:Number(value)]));
+      const id1=current.team1Id?._id,id2=current.team2Id?._id;if(!id1||!id2)throw new Error('حدّد الفريقين قبل تسجيل النتيجة.');
+      let winnerId=null;
+      if(current.round==='Preliminary'&&current.tieId){
+        const legs=matches.filter(match=>match.round==='Preliminary'&&match.tieId===current.tieId).map(match=>match._id===current._id?{...match,team1Score:body.team1Score,team2Score:body.team2Score}:match);
+        if(legs.length>=2&&legs.every(leg=>leg.team1Score!==null&&leg.team2Score!==null&&leg.team1Score!==undefined&&leg.team2Score!==undefined)){
+          const totals=new Map();for(const leg of legs){for(const [id,value] of [[leg.team1Id?._id,leg.team1Score],[leg.team2Id?._id,leg.team2Score]])totals.set(id,(totals.get(id)||0)+value)}
+          const [first,second]=[...totals.entries()];
+          if(!first||!second)throw new Error('بيانات المواجهة غير مكتملة.');
+          if(first[1]===second[1]){if(body.team1Penalties===null||body.team2Penalties===null||body.team1Penalties===body.team2Penalties)throw new Error('تعادل مجموع المباراتين: أدخل ترجيحاً مختلفاً للفريقين.');winnerId=body.team1Penalties>body.team2Penalties?id1:id2}
+          else winnerId=first[1]>second[1]?first[0]:second[0];
+        }
+      } else if(body.team1Score>body.team2Score)winnerId=id1;
+      else if(body.team2Score>body.team1Score)winnerId=id2;
+      else {if(body.team1Penalties===null||body.team2Penalties===null||body.team1Penalties===body.team2Penalties)throw new Error('عند التعادل أدخل نتيجتي الترجيح ويجب ألا تتعادلا.');winnerId=body.team1Penalties>body.team2Penalties?id1:id2}
+      await updateRows('matches',`id=eq.${matchId}`,{team1_score:body.team1Score,team2_score:body.team2Score,team1_penalties:body.team1Penalties,team2_penalties:body.team2Penalties,winner_id:winnerId,status:'completed'});
+      if(winnerId){
+        const progression={Preliminary:{round:'Quarter',slot:current.bracketSlot,field:'team1_id'},Quarter:{round:'Semi',slot:Math.ceil(current.bracketSlot/2),field:current.bracketSlot%2?'team1_id':'team2_id'},Semi:{round:'Final',slot:1,field:current.bracketSlot===1?'team1_id':'team2_id'}}[current.round];
+        const next=progression&&matches.find(match=>match.round===progression.round&&match.bracketSlot===progression.slot);
+        if(next)await updateRows('matches',`id=eq.${next._id}`,{[progression.field]:winnerId});
+      }
+      setMessage(winnerId?'تم حفظ النتيجة وتحديث المتأهل.':'تم حفظ نتيجة المباراة.');await onRefresh();
+    } catch(err){setMessage(err.message)}
+  }
+  async function createMatch(e){e.preventDefault();setMessage('');try{await insertRow('matches',{round:newMatch.round,leg_type:newMatch.legType,tie_id:newMatch.tieId||null,team1_id:newMatch.team1Id||null,team2_id:newMatch.team2Id||null,bracket_slot:Number(newMatch.bracketSlot)});setMessage('تمت إضافة المباراة إلى الجدول.');await onRefresh()}catch(err){setMessage(err.message)}}
   return <motion.div className="modal-backdrop admin-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onClick={onClose}><motion.div className="admin-modal" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} exit={{opacity:0,y:16}} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={onClose}><X/></button>
-    {!token ? <form className="login-form" onSubmit={login}><span className="admin-mark"><Shield/></span><span className="section-kicker">منطقة محمية</span><h2>دخول المدير</h2><p>أدخل بيانات الدخول لإدارة مباريات البطولة.</p><label>اسم المستخدم<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})} required autoComplete="username"/></label><label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} required autoComplete="current-password"/></label>{form.error&&<div className="form-error">{form.error}</div>}<button className="button button-gold full-button" disabled={form.busy}>{form.busy?'جارٍ التحقق…':'دخول آمن'} <ArrowLeft size={16}/></button></form>:
+    {!loggedIn ? <form className="login-form" onSubmit={login}><span className="admin-mark"><Shield/></span><span className="section-kicker">منطقة محمية</span><h2>دخول المدير</h2><p>أدخل البريد وكلمة المرور اللذين أعددتهما في Supabase.</p><label>البريد الإلكتروني<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} required autoComplete="username"/></label><label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} required autoComplete="current-password"/></label>{form.error&&<div className="form-error">{form.error}</div>}<button className="button button-gold full-button" disabled={form.busy}>{form.busy?'جارٍ التحقق…':'دخول آمن'} <ArrowLeft size={16}/></button></form>:
     <div className="admin-content"><span className="section-kicker">لوحة التحكم</span><h2>إدارة البطولة</h2><div className="admin-tabs"><button className={tab==='score'?'selected':''} onClick={()=>setTab('score')}>تحديث نتيجة</button><button className={tab==='create'?'selected':''} onClick={()=>setTab('create')}>إضافة مباراة</button><button className={tab==='manage'?'selected':''} onClick={()=>setTab('manage')}>الفرق واللاعبون</button></div>
-    {tab==='manage'?<AdminManagement teams={teams} token={token} onRefresh={onRefresh}/>:tab==='score'?<form onSubmit={saveScore}><label>المباراة<select value={matchId} onChange={e=>{setMatchId(e.target.value);const m=matches.find(x=>x._id===e.target.value);if(m)setScore({team1Score:m.team1Score??'',team2Score:m.team2Score??'',team1Penalties:m.team1Penalties??'',team2Penalties:m.team2Penalties??''})}} required><option value="">اختر مباراة</option>{matches.map(m=><option key={m._id} value={m._id}>{m.team1Id?.name||'؟'} × {m.team2Id?.name||'؟'} · {rounds.find(r=>r[0]===m.round)?.[1]}</option>)}</select></label><div className="score-inputs">{['team1Score','team2Score'].map((field,i)=><label key={field}>{i?'نتيجة الفريق الثاني':'نتيجة الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})} required/></label>)}</div><div className="score-inputs">{['team1Penalties','team2Penalties'].map((field,i)=><label key={field}>{i?'ترجيح الفريق الثاني':'ترجيح الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})}/></label>)}</div><p className="admin-hint">أدخل الترجيح عند تعادل نتيجة المباراة أو مجموع الذهاب والإياب.</p><button className="button button-gold full-button">حفظ النتيجة <ArrowLeft size={16}/></button></form>:<form onSubmit={createMatch}><div className="score-inputs"><label>الدور<select value={newMatch.round} onChange={e=>setNewMatch({...newMatch,round:e.target.value,legType:e.target.value==='Preliminary'?'1st Leg':'Single Match',tieId:`tie-${newMatch.bracketSlot}`})}>{rounds.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select></label><label>نوع المباراة<select value={newMatch.legType} onChange={e=>setNewMatch({...newMatch,legType:e.target.value})}><option>1st Leg</option><option>2nd Leg</option><option>Single Match</option></select></label></div><div className="score-inputs"><label>الفريق الأول<select required={newMatch.round==='Preliminary'} value={newMatch.team1Id} onChange={e=>setNewMatch({...newMatch,team1Id:e.target.value})}><option value="">اختر الفريق</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label><label>الفريق الثاني<select required={newMatch.round==='Preliminary'} value={newMatch.team2Id} onChange={e=>setNewMatch({...newMatch,team2Id:e.target.value})}><option value="">اختر الفريق / اتركه فارغاً لمتأهل لاحقاً</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label></div><div className="score-inputs"><label>رقم المواجهة<input type="number" min="1" max="4" value={newMatch.bracketSlot} onChange={e=>setNewMatch({...newMatch,bracketSlot:Number(e.target.value),tieId:`tie-${e.target.value}`})}/></label>{newMatch.round==='Preliminary'&&<label>معرّف الذهاب والإياب<input value={newMatch.tieId} onChange={e=>setNewMatch({...newMatch,tieId:e.target.value})}/></label>}</div><button className="button button-gold full-button">إضافة إلى الجدول <ArrowLeft size={16}/></button></form>}{message&&<div className="form-message">{message}</div>}<button className="logout-link" onClick={()=>{sessionStorage.removeItem('qadiAdminToken');setToken('')}}>تسجيل الخروج</button>
+    {tab==='manage'?<AdminManagement teams={teams} onRefresh={onRefresh}/>:tab==='score'?<form onSubmit={saveScore}><label>المباراة<select value={matchId} onChange={e=>{setMatchId(e.target.value);const m=matches.find(x=>x._id===e.target.value);if(m)setScore({team1Score:m.team1Score??'',team2Score:m.team2Score??'',team1Penalties:m.team1Penalties??'',team2Penalties:m.team2Penalties??''})}} required><option value="">اختر مباراة</option>{matches.map(m=><option key={m._id} value={m._id}>{m.team1Id?.name||'؟'} × {m.team2Id?.name||'؟'} · {rounds.find(r=>r[0]===m.round)?.[1]}</option>)}</select></label><div className="score-inputs">{['team1Score','team2Score'].map((field,i)=><label key={field}>{i?'نتيجة الفريق الثاني':'نتيجة الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})} required/></label>)}</div><div className="score-inputs">{['team1Penalties','team2Penalties'].map((field,i)=><label key={field}>{i?'ترجيح الفريق الثاني':'ترجيح الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})}/></label>)}</div><p className="admin-hint">أدخل الترجيح عند تعادل نتيجة المباراة أو مجموع الذهاب والإياب.</p><button className="button button-gold full-button">حفظ النتيجة <ArrowLeft size={16}/></button></form>:<form onSubmit={createMatch}><div className="score-inputs"><label>الدور<select value={newMatch.round} onChange={e=>setNewMatch({...newMatch,round:e.target.value,legType:e.target.value==='Preliminary'?'1st Leg':'Single Match',tieId:`tie-${newMatch.bracketSlot}`})}>{rounds.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select></label><label>نوع المباراة<select value={newMatch.legType} onChange={e=>setNewMatch({...newMatch,legType:e.target.value})}><option>1st Leg</option><option>2nd Leg</option><option>Single Match</option></select></label></div><div className="score-inputs"><label>الفريق الأول<select required={newMatch.round==='Preliminary'} value={newMatch.team1Id} onChange={e=>setNewMatch({...newMatch,team1Id:e.target.value})}><option value="">اختر الفريق</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label><label>الفريق الثاني<select required={newMatch.round==='Preliminary'} value={newMatch.team2Id} onChange={e=>setNewMatch({...newMatch,team2Id:e.target.value})}><option value="">اختر الفريق / اتركه فارغاً لمتأهل لاحقاً</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label></div><div className="score-inputs"><label>رقم المواجهة<input type="number" min="1" max="4" value={newMatch.bracketSlot} onChange={e=>setNewMatch({...newMatch,bracketSlot:Number(e.target.value),tieId:`tie-${e.target.value}`})}/></label>{newMatch.round==='Preliminary'&&<label>معرّف الذهاب والإياب<input value={newMatch.tieId} onChange={e=>setNewMatch({...newMatch,tieId:e.target.value})}/></label>}</div><button className="button button-gold full-button">إضافة إلى الجدول <ArrowLeft size={16}/></button></form>}{message&&<div className="form-message">{message}</div>}<button className="logout-link" onClick={async()=>{await signOutAdmin();setLoggedIn(false)}}>تسجيل الخروج</button>
     </div>}</motion.div></motion.div>;
 }
 
