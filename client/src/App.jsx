@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowDown, ArrowLeft, ArrowUpLeft, CalendarDays, ChevronDown, CirclePlay, Crown, Instagram, Menu, Shield, Sparkles, Trophy, Users, X } from 'lucide-react';
+import fallbackTeams from './data.js';
+
+const crestBySlug = {
+  'al-mujahidoun':`${import.meta.env.BASE_URL}logos/al-mujahidoun.jpeg`,'tareeq-al-rahma':`${import.meta.env.BASE_URL}logos/tareeq-al-rahma.jpeg`,
+  'usud-al-tawhid':`${import.meta.env.BASE_URL}logos/usud-al-tawhid.jpeg`,'suqur-al-islam':`${import.meta.env.BASE_URL}logos/suqur-al-islam.jpeg`,
+  'fajr-al-umma':`${import.meta.env.BASE_URL}logos/fajr-al-umma.jpeg`,'ahl-al-azima':`${import.meta.env.BASE_URL}logos/ahl-al-azima.jpeg`,
+  'anwar-al-huda':`${import.meta.env.BASE_URL}logos/anwar-al-huda.jpeg`,'al-noor-al-mubeen':`${import.meta.env.BASE_URL}logos/al-noor-al-mubeen.jpeg`
+};
+const rounds = [['Preliminary','الدور التمهيدي'],['Quarter','ربع النهائي'],['Semi','نصف النهائي'],['Final','النهائي']];
+
+function Crest({ team, large=false }) {
+  const [failed, setFailed] = useState(false);
+  const src = team?.logoUrl || crestBySlug[team?.slug];
+  return <div className={`crest ${large?'crest-large':''}`}>
+    {src && !failed ? <img src={src} alt={`شعار ${team?.name || 'الفريق'}`} onError={()=>setFailed(true)} /> : <><span className="crest-star">✦</span><span className="crest-name">{team?.name?.slice(0,2) || '؟'}</span><span className="crest-ball">●</span></>}
+  </div>;
+}
+
+function App() {
+  const [teams, setTeams] = useState([]);
+  const [matches, setMatches] = useState([]);
+  const [stats, setStats] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [error, setError] = useState('');
+
+  async function refresh() {
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || '/api';
+      const [teamRes, matchRes, statsRes] = await Promise.all([fetch(`${apiBase}/teams`),fetch(`${apiBase}/matches`),fetch(`${apiBase}/stats`)]);
+      if (!teamRes.ok || !matchRes.ok) throw new Error('تعذر الاتصال بالخادم. شغّل واجهة الموقع والـBackend معاً.');
+      const [teamData,matchData,statsData] = await Promise.all([teamRes.json(),matchRes.json(),statsRes.json()]);
+      setTeams(teamData.teams || []); setMatches(matchData.matches || []); setStats(statsData || {}); setError('');
+    } catch (e) {
+      if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
+        setTeams(fallbackTeams.map((team,i)=>({_id:`static-${i}`, ...team, players:team.players.map((name,j)=>({_id:`static-${i}-${j}`,name,goals:0,yellowCards:0,redCards:0}))})));
+        setMatches([]); setStats({players:fallbackTeams.reduce((sum,t)=>sum+t.players.length,0),topScorers:[]}); setError('');
+      } else setError(e.message);
+    }
+    finally { setLoading(false); }
+  }
+  useEffect(()=>{ refresh(); },[]);
+
+  const nextMatch = useMemo(()=>matches.find(m=>m.status==='scheduled' && m.team1Id && m.team2Id),[matches]);
+  const completed = matches.filter(m=>m.status==='completed').length;
+
+  return <div className="app-shell">
+    <div className="ambient ambient-one"/><div className="ambient ambient-two"/>
+    <header className="topbar">
+      <a className="brand" href="#home" aria-label="الرئيسية"><span className="brand-mark"><Trophy size={20}/></span><span><b>دوري القاضي عياض</b><small>موسم الأبطال · ٢٠٢٦</small></span></a>
+      <button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)} aria-label="القائمة"><Menu/></button>
+      <nav className={mobileNav?'nav-open':''}>
+        <a href="#home" onClick={()=>setMobileNav(false)}>الرئيسية</a><a href="#tournament" onClick={()=>setMobileNav(false)}>البطولة</a><a href="#teams" onClick={()=>setMobileNav(false)}>الفرق</a><a href="#scorers" onClick={()=>setMobileNav(false)}>الهدافون</a>
+        <button className="admin-link" onClick={()=>setAdminOpen(true)}><Shield size={15}/> لوحة المدير</button>
+      </nav>
+    </header>
+
+    <main>
+      <section className="hero" id="home">
+        <div className="hero-grid"/>
+        <motion.div className="hero-copy" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{duration:.8}}>
+          <div className="eyebrow"><span className="live-dot"/> الموسم الرياضي ٢٠٢٦ <span className="eyebrow-line"/></div>
+          <h1>هنا تُكتب<br/><em>حكاية الأبطال</em></h1>
+          <p>اثنا عشر فريقاً، طريق واحد نحو المجد.<br/>تابع منافسات دوري القاضي عياض لحظة بلحظة.</p>
+          <div className="hero-actions"><a className="button button-gold" href="#tournament">اكتشف البطولة <ArrowLeft size={17}/></a><a className="text-link" href="#teams">تعرّف على الفرق <ArrowDown size={15}/></a></div>
+          <div className="hero-footnote"><span className="footnote-star">✦</span> روح الفريق · شغف المنافسة · مجدٌ يُصنع</div>
+        </motion.div>
+        <motion.div className="hero-art" initial={{opacity:0,scale:.92}} animate={{opacity:1,scale:1}} transition={{duration:1,delay:.15}}>
+          <div className="orbit orbit-one"/><div className="orbit orbit-two"/>
+          <div className="hero-emblem"><div className="emblem-inner"><div className="emblem-stars">✦　✧　✦</div><Crown size={35} strokeWidth={1.2}/><div className="emblem-ball">⚽</div><div className="emblem-arabic">دوري<br/>القاضي عياض</div><div className="emblem-year">AL QADI IYAD · LEAGUE</div></div></div>
+          <span className="sparkle s-one">✦</span><span className="sparkle s-two">✧</span><span className="sparkle s-three">✦</span>
+        </motion.div>
+        <div className="hero-bottom"><span>01 / موسم البطولة</span><span className="scroll-cue">مرّر لاكتشاف المزيد <ArrowDown size={14}/></span></div>
+      </section>
+
+      {error && <div className="notice"><span>{error}</span><button onClick={refresh}>إعادة المحاولة</button></div>}
+      <section className="stat-strip" aria-label="إحصائيات البطولة">
+        <div><span className="stat-icon"><Users/></span><b>{teams.length || 12}</b><small>فريقاً يتنافسون</small></div><div><span className="stat-icon"><Shield/></span><b>{stats.players ?? '—'}</b><small>لاعباً في البطولة</small></div><div><span className="stat-icon"><CalendarDays/></span><b>{matches.length || 15}</b><small>مباراة حتى النهائي</small></div><div><span className="stat-icon"><Trophy/></span><b>{completed}</b><small>مباراة حُسمت</small></div>
+      </section>
+
+      <section className="section tournament-section" id="tournament">
+        <div className="section-heading"><div><span className="section-kicker">الطريق إلى الكأس</span><h2>خارطة <em>البطولة</em></h2></div><span className="rounds-note">٤ أدوار · ١٥ مباراة</span></div>
+        <div className="round-track"><span className="track-fill"/></div>
+        <div className="round-labels">{rounds.map(([key,label],i)=><div key={key} className={i===0?'active':''}><span className="round-number">0{i+1}</span><b>{label}</b><small>{['٨ مباريات · ٤ مواجهات','٤ مباريات إقصائية','مباراتان نحو الحلم','المباراة الكبرى'][i]}</small></div>)}</div>
+        <div className="bracket-wrap"><div className="bracket-grid">
+          {rounds.map(([key,label],roundIndex)=>{
+            const count=[4,4,2,1][roundIndex];
+            return <div className="bracket-column" key={key}><div className="bracket-title">{label}<span>{roundIndex===0?'ذهاب وإياب':'خروج المغلوب'}</span></div>{Array.from({length:count},(_,i)=>{
+              const game=matches.find(m=>m.round===key && (m.bracketSlot===i+1 || (!m.bracketSlot && i===0)));
+              return <div className={`match-card ${roundIndex===3?'final-card':''}`} key={i}>
+                {game && (game.team1Id || game.team2Id) ? <><div className="match-team"><Crest team={game.team1Id}/><span>{game.team1Id?.name || (key==='Quarter'?'الفائز من التمهيدي':'المتأهل التالي')}</span><b>{game.team1Score ?? '–'}</b></div><div className="match-team"><Crest team={game.team2Id}/><span>{game.team2Id?.name || (key==='Quarter'?'الفريق المتأهل مباشرة':'المتأهل التالي')}</span><b>{game.team2Score ?? '–'}</b></div><div className="match-meta">{game.status==='completed'?'انتهت المباراة':game.matchDate?new Date(game.matchDate).toLocaleDateString('ar-MA'):'بانتظار موعد المباراة'}{game.legType==='1st Leg'?' · الذهاب':game.legType==='2nd Leg'?' · الإياب':''}</div></>:<><div className="match-team"><span className="slot-badge">{roundIndex===0?`المواجهة ${i+1}`:'الفائز من الدور السابق'}</span><b>—</b></div><div className="match-team"><span className="slot-badge">{roundIndex===0?'بانتظار القرعة':'المتأهل التالي'}</span><b>—</b></div><div className="match-meta">تُحدّد لاحقاً</div></>}
+              </div>;
+            })}</div>;
+          })}
+        </div></div>
+      </section>
+
+      <section className="featured-match">
+        <div className="featured-label"><span className="live-dot"/> المواجهة القادمة</div>
+        {nextMatch ? <div className="featured-content"><div className="feature-side"><Crest team={nextMatch.team1Id} large/><b>{nextMatch.team1Id.name}</b></div><div className="vs-block"><small>{rounds.find(r=>r[0]===nextMatch.round)?.[1] || 'مباراة'}</small><strong>VS</strong><span>{nextMatch.matchDate?new Date(nextMatch.matchDate).toLocaleDateString('ar-MA'):'الموعد قريباً'}</span></div><div className="feature-side"><Crest team={nextMatch.team2Id} large/><b>{nextMatch.team2Id.name}</b></div></div> : <div className="no-match"><span>سيُعلن عن المواجهة الأولى قريباً</span><small>ترقّبوا قرعة دوري القاضي عياض</small></div>}
+      </section>
+
+      <section className="section teams-section" id="teams">
+        <div className="section-heading"><div><span className="section-kicker">فرسان الميدان</span><h2>الفرق <em>المشاركة</em></h2></div><span className="rounds-note">{teams.length || 12} فريقاً · {teams.reduce((sum,t)=>sum+(t.players?.length||0),0) || 115} لاعباً</span></div>
+        {loading ? <div className="loading-row">نستعد لانطلاق الموسم…</div> : <div className="teams-grid">{teams.map((team,index)=><motion.button key={team._id} className="team-card" onClick={()=>setSelected(team)} initial={{opacity:0,y:18}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:.2}} transition={{duration:.45,delay:(index%4)*.06}} whileHover={{y:-6}}>
+          <span className="team-rank">{String(index+1).padStart(2,'0')}</span><Crest team={team}/><span className="team-name">{team.name}</span><span className="team-players">{team.players?.length || 0} لاعباً</span><span className="team-open"><ArrowUpLeft size={15}/></span>
+        </motion.button>)}</div>}
+      </section>
+
+      <section className="scorers-band" id="scorers"><div className="scorers-copy"><span className="section-kicker">نجوم الموسم</span><h2>كل هدفٍ يقربنا<br/>من <em>المجد</em></h2><p>الأرقام تُحدّث مع كل صافرة. تابع تألق هدافي دوري القاضي عياض.</p></div><div className="scorers-list">{stats.topScorers?.length ? stats.topScorers.slice(0,4).map((p,i)=><div className="scorer-row" key={p._id}><span className="scorer-rank">0{i+1}</span><span className="scorer-avatar">{p.name?.slice(0,1)}</span><span className="scorer-info"><b>{p.name}</b><small>{p.teamId?.name}</small></span><strong>{p.goals}<small> هدف</small></strong></div>) : <div className="empty-scorers"><Sparkles size={18}/><span>سيظهر الهدافون هنا مع انطلاق المباريات</span></div>}</div></section>
+
+      <section className="quote-section"><span className="quote-mark">“</span><p>المجد لا يُمنح…<br/><em>المجد يُنتزع في الميدان.</em></p><span className="quote-rule"/><small>دوري القاضي عياض · موسم ٢٠٢٦</small></section>
+    </main>
+
+    <footer className="footer"><a className="brand" href="#home"><span className="brand-mark"><Trophy size={18}/></span><span><b>دوري القاضي عياض</b><small>شغف يجمعنا</small></span></a><span className="footer-copy">© ٢٠٢٦ دوري القاضي عياض · جميع الحقوق محفوظة</span><button className="footer-admin" onClick={()=>setAdminOpen(true)}>دخول المدير <ArrowLeft size={14}/></button></footer>
+
+    <AnimatePresence>{selected && <motion.div className="modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onClick={()=>setSelected(null)}><motion.div className="team-modal" initial={{opacity:0,y:25,scale:.97}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:15}} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={()=>setSelected(null)}><X/></button><Crest team={selected} large/><span className="section-kicker">قائمة الفريق</span><h2>{selected.name}</h2><p className="modal-subtitle">{selected.players?.length || 0} لاعباً · دوري القاضي عياض</p><div className="player-list">{selected.players?.map((player,i)=><div key={player._id} className="player-row"><span>{String(i+1).padStart(2,'0')}</span><b>{player.name}</b><span className="player-stats">⚽ {player.goals||0}　 🟨 {player.yellowCards||0}</span></div>)}</div></motion.div></motion.div>}</AnimatePresence>
+    <AnimatePresence>{adminOpen && <AdminModal teams={teams} matches={matches} onClose={()=>setAdminOpen(false)} onRefresh={refresh}/>}</AnimatePresence>
+  </div>;
+}
+
+function AdminManagement({teams,token,onRefresh}) {
+  const [teamId,setTeamId]=useState(teams[0]?._id||'');
+  const team=teams.find(t=>t._id===teamId);
+  const [teamForm,setTeamForm]=useState({name:'',logoUrl:''});
+  const [playerForm,setPlayerForm]=useState({name:'',goals:0,yellowCards:0,redCards:0});
+  const [editPlayer,setEditPlayer]=useState('');
+  const [note,setNote]=useState('');
+  const headers={'Content-Type':'application/json',Authorization:`Bearer ${token}`};
+  async function request(url,method,body){const endpoint=import.meta.env.VITE_API_URL?url.replace(/^\/api/,import.meta.env.VITE_API_URL):url;const r=await fetch(endpoint,{method,headers,...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw new Error(d.message);return d}
+  async function saveTeam(e){e.preventDefault();setNote('');try{if(team)await request(`/api/admin/teams/${team._id}`,'PUT',{...teamForm,slug:team.slug});else{const d=await request('/api/admin/teams','POST',{...teamForm,slug:`team-${Date.now()}`});setTeamId(d.team._id)}setNote('تم حفظ بيانات الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function addPlayer(e){e.preventDefault();setNote('');try{await request('/api/admin/players','POST',{...playerForm,teamId});setPlayerForm({name:'',goals:0,yellowCards:0,redCards:0});setNote('تمت إضافة اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function savePlayer(e){e.preventDefault();setNote('');try{await request(`/api/admin/players/${editPlayer}`,'PUT',{...playerForm,goals:Number(playerForm.goals),yellowCards:Number(playerForm.yellowCards),redCards:Number(playerForm.redCards)});setEditPlayer('');setNote('تم تحديث اللاعب وإحصاءاته.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function deletePlayer(id){try{await request(`/api/admin/players/${id}`,'DELETE');setNote('تم حذف اللاعب.');await onRefresh()}catch(err){setNote(err.message)}}
+  async function deleteTeam(){if(!team||!window.confirm(`حذف ${team.name} وجميع لاعبيه؟`))return;try{await request(`/api/admin/teams/${team._id}`,'DELETE');setTeamId(teams.find(t=>t._id!==team._id)?._id||'');setNote('تم حذف الفريق.');await onRefresh()}catch(err){setNote(err.message)}}
+  function beginEdit(p){setEditPlayer(p._id);setPlayerForm({name:p.name,goals:p.goals||0,yellowCards:p.yellowCards||0,redCards:p.redCards||0})}
+  return <div className="manage-panel"><label>الفريق<select value={teamId} onChange={e=>{setTeamId(e.target.value);setTeamForm({name:'',logoUrl:''});setEditPlayer('')}}><option value="">إنشاء فريق جديد</option>{teams.map(t=><option key={t._id} value={t._id}>{t.name}</option>)}</select></label>
+    <form onSubmit={saveTeam}><div className="score-inputs"><label>اسم الفريق<input value={team?teamForm.name||team.name:teamForm.name} onChange={e=>setTeamForm({...teamForm,name:e.target.value})} required/></label><label>رابط الشعار<input value={team?teamForm.logoUrl||team.logoUrl:teamForm.logoUrl} onChange={e=>setTeamForm({...teamForm,logoUrl:e.target.value})} placeholder="/logos/team.jpeg"/></label></div><button className="button button-gold full-button">{team?'حفظ بيانات الفريق':'إضافة الفريق'}</button>{team&&<button type="button" className="delete-link" onClick={deleteTeam}>حذف الفريق وجميع لاعبيه</button>}</form>
+    {team&&<><div className="manage-divider"><span>قائمة اللاعبين · {team.players?.length||0}</span></div><form onSubmit={editPlayer?savePlayer:addPlayer}><label>{editPlayer?'تعديل اللاعب':'اسم اللاعب'}<input value={playerForm.name} onChange={e=>setPlayerForm({...playerForm,name:e.target.value})} required placeholder="اكتب الاسم الكامل"/></label><div className="score-inputs">{[['goals','الأهداف'],['yellowCards','الصفراء'],['redCards','الحمراء']].map(([key,label])=><label key={key}>{label}<input type="number" min="0" value={playerForm[key]} onChange={e=>setPlayerForm({...playerForm,[key]:Number(e.target.value)})}/></label>)}</div><button className="button button-gold full-button">{editPlayer?'حفظ التعديلات':'إضافة لاعب'}</button>{editPlayer&&<button type="button" className="logout-link" onClick={()=>{setEditPlayer('');setPlayerForm({name:'',goals:0,yellowCards:0,redCards:0})}}>إلغاء التعديل</button>}</form><div className="manage-player-list">{team.players?.map(p=><div className="manage-player" key={p._id}><span>{p.name}<small>⚽ {p.goals||0} · 🟨 {p.yellowCards||0} · 🟥 {p.redCards||0}</small></span><button onClick={()=>beginEdit(p)}>تعديل</button><button onClick={()=>deletePlayer(p._id)}>حذف</button></div>)}</div></>}
+    {note&&<div className="form-message">{note}</div>}
+  </div>;
+}
+
+function AdminModal({teams,matches,onClose,onRefresh}) {
+  const [token,setToken]=useState(sessionStorage.getItem('qadiAdminToken')||'');
+  const [form,setForm]=useState({username:'admin',password:'',error:'',busy:false});
+  const [tab,setTab]=useState('score');
+  const [matchId,setMatchId]=useState('');
+  const [score,setScore]=useState({team1Score:'',team2Score:'',team1Penalties:'',team2Penalties:''});
+  const [newMatch,setNewMatch]=useState({round:'Preliminary',legType:'1st Leg',team1Id:'',team2Id:'',tieId:'tie-1',bracketSlot:1});
+  const [message,setMessage]=useState('');
+  async function login(e){e.preventDefault();if(import.meta.env.PROD&&!import.meta.env.VITE_API_URL){setForm({...form,error:'لوحة المدير تحتاج إلى ربط خادم API. الموقع المنشور يعرض البيانات للقراءة فقط.'});return}setForm({...form,busy:true,error:''});try{const apiBase=import.meta.env.VITE_API_URL||'/api';const r=await fetch(`${apiBase}/admin/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:form.username,password:form.password})});const d=await r.json();if(!r.ok)throw new Error(d.message);sessionStorage.setItem('qadiAdminToken',d.token);setToken(d.token)}catch(err){setForm({...form,busy:false,error:err.message})}}
+  async function saveScore(e){e.preventDefault();setMessage('');try{const apiBase=import.meta.env.VITE_API_URL||'/api';const body=Object.fromEntries(Object.entries(score).map(([k,v])=>[k,v===''?null:Number(v)]));const r=await fetch(`${apiBase}/admin/match/${matchId}`,{method:'PUT',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.message);setMessage(d.match.winnerId?'تم حفظ النتيجة وتحديث المتأهل.':'تم حفظ نتيجة المباراة.');await onRefresh()}catch(err){setMessage(err.message)}}
+  async function createMatch(e){e.preventDefault();setMessage('');try{const apiBase=import.meta.env.VITE_API_URL||'/api';const r=await fetch(`${apiBase}/admin/matches`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(newMatch)});const d=await r.json();if(!r.ok)throw new Error(d.message);setMessage('تمت إضافة المباراة إلى الجدول.');await onRefresh()}catch(err){setMessage(err.message)}}
+  return <motion.div className="modal-backdrop admin-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onClick={onClose}><motion.div className="admin-modal" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} exit={{opacity:0,y:16}} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={onClose}><X/></button>
+    {!token ? <form className="login-form" onSubmit={login}><span className="admin-mark"><Shield/></span><span className="section-kicker">منطقة محمية</span><h2>دخول المدير</h2><p>أدخل بيانات الدخول لإدارة مباريات البطولة.</p><label>اسم المستخدم<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})} required autoComplete="username"/></label><label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} required autoComplete="current-password"/></label>{form.error&&<div className="form-error">{form.error}</div>}<button className="button button-gold full-button" disabled={form.busy}>{form.busy?'جارٍ التحقق…':'دخول آمن'} <ArrowLeft size={16}/></button></form>:
+    <div className="admin-content"><span className="section-kicker">لوحة التحكم</span><h2>إدارة البطولة</h2><div className="admin-tabs"><button className={tab==='score'?'selected':''} onClick={()=>setTab('score')}>تحديث نتيجة</button><button className={tab==='create'?'selected':''} onClick={()=>setTab('create')}>إضافة مباراة</button><button className={tab==='manage'?'selected':''} onClick={()=>setTab('manage')}>الفرق واللاعبون</button></div>
+    {tab==='manage'?<AdminManagement teams={teams} token={token} onRefresh={onRefresh}/>:tab==='score'?<form onSubmit={saveScore}><label>المباراة<select value={matchId} onChange={e=>{setMatchId(e.target.value);const m=matches.find(x=>x._id===e.target.value);if(m)setScore({team1Score:m.team1Score??'',team2Score:m.team2Score??'',team1Penalties:m.team1Penalties??'',team2Penalties:m.team2Penalties??''})}} required><option value="">اختر مباراة</option>{matches.map(m=><option key={m._id} value={m._id}>{m.team1Id?.name||'؟'} × {m.team2Id?.name||'؟'} · {rounds.find(r=>r[0]===m.round)?.[1]}</option>)}</select></label><div className="score-inputs">{['team1Score','team2Score'].map((field,i)=><label key={field}>{i?'نتيجة الفريق الثاني':'نتيجة الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})} required/></label>)}</div><div className="score-inputs">{['team1Penalties','team2Penalties'].map((field,i)=><label key={field}>{i?'ترجيح الفريق الثاني':'ترجيح الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})}/></label>)}</div><p className="admin-hint">أدخل الترجيح عند تعادل نتيجة المباراة أو مجموع الذهاب والإياب.</p><button className="button button-gold full-button">حفظ النتيجة <ArrowLeft size={16}/></button></form>:<form onSubmit={createMatch}><div className="score-inputs"><label>الدور<select value={newMatch.round} onChange={e=>setNewMatch({...newMatch,round:e.target.value,legType:e.target.value==='Preliminary'?'1st Leg':'Single Match',tieId:`tie-${newMatch.bracketSlot}`})}>{rounds.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select></label><label>نوع المباراة<select value={newMatch.legType} onChange={e=>setNewMatch({...newMatch,legType:e.target.value})}><option>1st Leg</option><option>2nd Leg</option><option>Single Match</option></select></label></div><div className="score-inputs"><label>الفريق الأول<select required={newMatch.round==='Preliminary'} value={newMatch.team1Id} onChange={e=>setNewMatch({...newMatch,team1Id:e.target.value})}><option value="">اختر الفريق</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label><label>الفريق الثاني<select required={newMatch.round==='Preliminary'} value={newMatch.team2Id} onChange={e=>setNewMatch({...newMatch,team2Id:e.target.value})}><option value="">اختر الفريق / اتركه فارغاً لمتأهل لاحقاً</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label></div><div className="score-inputs"><label>رقم المواجهة<input type="number" min="1" max="4" value={newMatch.bracketSlot} onChange={e=>setNewMatch({...newMatch,bracketSlot:Number(e.target.value),tieId:`tie-${e.target.value}`})}/></label>{newMatch.round==='Preliminary'&&<label>معرّف الذهاب والإياب<input value={newMatch.tieId} onChange={e=>setNewMatch({...newMatch,tieId:e.target.value})}/></label>}</div><button className="button button-gold full-button">إضافة إلى الجدول <ArrowLeft size={16}/></button></form>}{message&&<div className="form-message">{message}</div>}<button className="logout-link" onClick={()=>{sessionStorage.removeItem('qadiAdminToken');setToken('')}}>تسجيل الخروج</button>
+    </div>}</motion.div></motion.div>;
+}
+
+export default App;
