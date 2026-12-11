@@ -5,8 +5,8 @@ const Team = require('../models/Team');
 const Player = require('../models/Player');
 const data = require('./data');
 
-async function seed() {
-  await connectDB();
+async function seed({ connect = true } = {}) {
+  if (connect) await connectDB();
   // Re-running the seed is safe: team/player IDs stay stable and edits to logos remain intact.
   for (const entry of data) {
     const team = await Team.findOneAndUpdate(
@@ -24,4 +24,8 @@ async function seed() {
   console.log(`Seeded ${data.length} teams and ${data.reduce((sum, team) => sum + team.players.length, 0)} players.`);
 }
 
-seed().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => { await mongoose.disconnect(); });
+if (require.main === module) {
+  seed().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => { await mongoose.disconnect(); });
+}
+
+module.exports = seed;

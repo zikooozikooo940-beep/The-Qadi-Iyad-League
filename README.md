@@ -24,7 +24,7 @@ The repository includes a GitHub Actions workflow at `.github/workflows/deploy.y
 
 ### Publish the admin API
 
-The repository includes a Render Blueprint at `render.yaml`. In Render, create a Blueprint from this GitHub repository and provide the prompted `MONGODB_URI` (from a MongoDB Atlas cluster) and a private `ADMIN_PASSWORD`. Render generates `JWT_SECRET` automatically. After the API deploys, set the GitHub repository variable `VITE_API_URL` to the API's base URL (for example, `https://al-qadi-iyad-api.onrender.com`), then rerun the Pages workflow. Finally, seed the database once with `MONGODB_URI` configured by running `pnpm seed` from the repository root. The login screen uses username `admin` and the private password entered during Render setup.
+The repository includes a Render Blueprint at `render.yaml`. In Render, create a Blueprint from this GitHub repository and provide the prompted `MONGODB_URI` (from a MongoDB Atlas cluster) and a private `ADMIN_PASSWORD`. Render generates `JWT_SECRET` automatically. The first API startup seeds the twelve teams and their players into an empty database. After the API deploys, set the GitHub repository variable `VITE_API_URL` to the API's base URL (for example, `https://al-qadi-iyad-api.onrender.com`), then rerun the Pages workflow. The login screen uses username `admin` and the private password entered during Render setup.
 
 Set a private `ADMIN_PASSWORD` in `.env` for local use. For a stored password hash set `ADMIN_PASSWORD_HASH` to a bcrypt hash and omit `ADMIN_PASSWORD`. Never expose admin credentials in frontend code or commit `.env`; the example file intentionally contains no password.
 
