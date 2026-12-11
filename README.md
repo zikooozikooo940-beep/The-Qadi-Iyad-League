@@ -22,6 +22,10 @@ All models use MongoDB ObjectIds and timestamps. Two-leg preliminary ties share 
 
 The repository includes a GitHub Actions workflow at `.github/workflows/deploy.yml`. Push to `main` (or run the workflow manually) to build and publish the static frontend. The published page uses the bundled team/player roster as a read-only fallback. Admin login, live match data, and score updates require the Express API to be deployed separately and configured with `VITE_API_URL` during the Pages build.
 
+### Publish the admin API
+
+The repository includes a Render Blueprint at `render.yaml`. In Render, create a Blueprint from this GitHub repository and provide the prompted `MONGODB_URI` (from a MongoDB Atlas cluster) and a private `ADMIN_PASSWORD`. Render generates `JWT_SECRET` automatically. After the API deploys, set the GitHub repository variable `VITE_API_URL` to the API's base URL (for example, `https://al-qadi-iyad-api.onrender.com`), then rerun the Pages workflow. Finally, seed the database once with `MONGODB_URI` configured by running `pnpm seed` from the repository root. The login screen uses username `admin` and the private password entered during Render setup.
+
 Set a private `ADMIN_PASSWORD` in `.env` for local use. For a stored password hash set `ADMIN_PASSWORD_HASH` to a bcrypt hash and omit `ADMIN_PASSWORD`. Never expose admin credentials in frontend code or commit `.env`; the example file intentionally contains no password.
 
 ## Routes
