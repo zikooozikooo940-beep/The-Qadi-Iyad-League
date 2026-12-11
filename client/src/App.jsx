@@ -7,7 +7,9 @@ const crestBySlug = {
   'al-mujahidoun':`${import.meta.env.BASE_URL}logos/al-mujahidoun.jpeg`,'tareeq-al-rahma':`${import.meta.env.BASE_URL}logos/tareeq-al-rahma.jpeg`,
   'usud-al-tawhid':`${import.meta.env.BASE_URL}logos/usud-al-tawhid.jpeg`,'suqur-al-islam':`${import.meta.env.BASE_URL}logos/suqur-al-islam.jpeg`,
   'fajr-al-umma':`${import.meta.env.BASE_URL}logos/fajr-al-umma.jpeg`,'ahl-al-azima':`${import.meta.env.BASE_URL}logos/ahl-al-azima.jpeg`,
-  'anwar-al-huda':`${import.meta.env.BASE_URL}logos/anwar-al-huda.jpeg`,'al-noor-al-mubeen':`${import.meta.env.BASE_URL}logos/al-noor-al-mubeen.jpeg`
+  'anwar-al-huda':`${import.meta.env.BASE_URL}logos/anwar-al-huda.jpeg`,'al-noor-al-mubeen':`${import.meta.env.BASE_URL}logos/al-noor-al-mubeen.jpeg`,
+  'jeel-al-quran':`${import.meta.env.BASE_URL}logos/jeel-al-quran.png`,'rayat-al-haq':`${import.meta.env.BASE_URL}logos/rayat-al-haq.png`,
+  'fursan-al-iman':`${import.meta.env.BASE_URL}logos/fursan-al-iman.png`,'noor-al-huda':`${import.meta.env.BASE_URL}logos/noor-al-huda.png`
 };
 const rounds = [['Preliminary','الدور التمهيدي'],['Quarter','ربع النهائي'],['Semi','نصف النهائي'],['Final','النهائي']];
 
