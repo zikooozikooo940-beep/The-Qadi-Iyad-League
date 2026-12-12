@@ -14,6 +14,43 @@ function saveSession(session) {
   else sessionStorage.removeItem(SESSION_KEY);
 }
 
+export function consumeAuthRedirect() {
+  const hash = window.location.hash;
+  if (!hash.includes('access_token=')) return false;
+  const params = new URLSearchParams(hash.slice(1));
+  const access_token = params.get('access_token');
+  const refresh_token = params.get('refresh_token');
+  if (access_token && refresh_token) {
+    const expires_in = Number(params.get('expires_in') || 3600);
+    saveSession({ access_token, refresh_token, expires_in, expires_at: Math.floor(Date.now() / 1000) + expires_in });
+  }
+  const isRecovery = params.get('type') === 'recovery';
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  return isRecovery;
+}
+
+export async function requestPasswordRecovery(email) {
+  if (!supabaseConfigured) throw new Error('خدمة Supabase غير مهيأة.');
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const response = await fetch(`${projectUrl}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+    method: 'POST', headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim() })
+  });
+  await responseData(response);
+}
+
+export async function updatePassword(password) {
+  const token = await tokenForRequest();
+  if (token === publishableKey) throw new Error('رابط الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.');
+  const response = await fetch(`${projectUrl}/auth/v1/user`, {
+    method: 'PUT', headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password })
+  });
+  const user = await responseData(response);
+  saveSession(null);
+  return user;
+}
+
 async function responseData(response) {
   const raw = await response.text();
   let data = null;

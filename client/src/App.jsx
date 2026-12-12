@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowLeft, ArrowUpLeft, CalendarDays, ChevronDown, CirclePlay, Crown, Instagram, Menu, Shield, Sparkles, Trophy, Users, X } from 'lucide-react';
 import fallbackTeams from './data.js';
-import { deleteRows, hasAdminSession, insertRow, selectRows, signInAdmin, signOutAdmin, supabaseConfigured, updateRows } from './lib/supabaseRest.js';
+import { consumeAuthRedirect, deleteRows, hasAdminSession, insertRow, requestPasswordRecovery, selectRows, signInAdmin, signOutAdmin, supabaseConfigured, updatePassword, updateRows } from './lib/supabaseRest.js';
 
 const crestBySlug = {
   'al-mujahidoun':`${import.meta.env.BASE_URL}logos/al-mujahidoun.jpeg`,'tareeq-al-rahma':`${import.meta.env.BASE_URL}logos/tareeq-al-rahma.jpeg`,
@@ -44,6 +44,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [error, setError] = useState('');
 
@@ -66,7 +67,7 @@ function App() {
     }
     finally { setLoading(false); }
   }
-  useEffect(()=>{ refresh(); },[]);
+  useEffect(()=>{ if(consumeAuthRedirect()){setPasswordResetOpen(true);setAdminOpen(true)} refresh(); },[]);
 
   const nextMatch = useMemo(()=>matches.find(m=>m.status==='scheduled' && m.team1Id && m.team2Id),[matches]);
   const completed = matches.filter(m=>m.status==='completed').length;
@@ -142,7 +143,7 @@ function App() {
     <footer className="footer"><a className="brand" href="#home"><span className="brand-mark"><Trophy size={18}/></span><span><b>دوري القاضي عياض</b><small>شغف يجمعنا</small></span></a><span className="footer-copy">© ٢٠٢٦ دوري القاضي عياض · جميع الحقوق محفوظة</span><button className="footer-admin" onClick={()=>setAdminOpen(true)}>دخول المدير <ArrowLeft size={14}/></button></footer>
 
     <AnimatePresence>{selected && <motion.div className="modal-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onClick={()=>setSelected(null)}><motion.div className="team-modal" initial={{opacity:0,y:25,scale:.97}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:15}} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={()=>setSelected(null)}><X/></button><Crest team={selected} large/><span className="section-kicker">قائمة الفريق</span><h2>{selected.name}</h2><p className="modal-subtitle">{selected.players?.length || 0} لاعباً · دوري القاضي عياض</p><div className="player-list">{selected.players?.map((player,i)=><div key={player._id} className="player-row"><span>{String(i+1).padStart(2,'0')}</span><b>{player.name}</b><span className="player-stats">⚽ {player.goals||0}　 🟨 {player.yellowCards||0}</span></div>)}</div></motion.div></motion.div>}</AnimatePresence>
-    <AnimatePresence>{adminOpen && <AdminModal teams={teams} matches={matches} onClose={()=>setAdminOpen(false)} onRefresh={refresh}/>}</AnimatePresence>
+    <AnimatePresence>{adminOpen && <AdminModal initialAuthMode={passwordResetOpen?'reset':'login'} teams={teams} matches={matches} onClose={()=>setAdminOpen(false)} onRefresh={refresh}/>}</AnimatePresence>
   </div>;
 }
 
@@ -166,9 +167,11 @@ function AdminManagement({teams,onRefresh}) {
   </div>;
 }
 
-function AdminModal({teams,matches,onClose,onRefresh}) {
+function AdminModal({teams,matches,onClose,onRefresh,initialAuthMode='login'}) {
   const [loggedIn,setLoggedIn]=useState(false);
   const [form,setForm]=useState({email:'',password:'',error:'',busy:false});
+  const [authMode,setAuthMode]=useState(initialAuthMode);
+  const [authMessage,setAuthMessage]=useState('');
   const [tab,setTab]=useState('score');
   const [matchId,setMatchId]=useState('');
   const [score,setScore]=useState({team1Score:'',team2Score:'',team1Penalties:'',team2Penalties:''});
@@ -176,6 +179,8 @@ function AdminModal({teams,matches,onClose,onRefresh}) {
   const [message,setMessage]=useState('');
   useEffect(()=>{hasAdminSession().then(setLoggedIn)},[]);
   async function login(e){e.preventDefault();setForm({...form,busy:true,error:''});try{await signInAdmin(form.email,form.password);setLoggedIn(true)}catch(err){setForm({...form,busy:false,error:err.message})}}
+  async function recoverPassword(e){e.preventDefault();setForm({...form,busy:true,error:''});setAuthMessage('');try{await requestPasswordRecovery(form.email);setAuthMessage('إذا كان البريد مسجلاً، ستصلك رسالة فيها رابط تعيين كلمة مرور جديدة.');setForm({...form,busy:false})}catch(err){setForm({...form,busy:false,error:err.message})}}
+  async function saveNewPassword(e){e.preventDefault();setForm({...form,busy:true,error:''});if(form.password.length<8){setForm({...form,busy:false,error:'اجعل كلمة المرور 8 أحرف على الأقل.'});return}try{await updatePassword(form.password);setAuthMode('login');setForm({...form,password:'',busy:false,error:''});setAuthMessage('تم تغيير كلمة المرور. سجّل الدخول بها الآن.')}catch(err){setForm({...form,busy:false,error:err.message})}}
   async function saveScore(e){
     e.preventDefault();setMessage('');
     try {
@@ -206,7 +211,7 @@ function AdminModal({teams,matches,onClose,onRefresh}) {
   }
   async function createMatch(e){e.preventDefault();setMessage('');try{await insertRow('matches',{round:newMatch.round,leg_type:newMatch.legType,tie_id:newMatch.tieId||null,team1_id:newMatch.team1Id||null,team2_id:newMatch.team2Id||null,bracket_slot:Number(newMatch.bracketSlot)});setMessage('تمت إضافة المباراة إلى الجدول.');await onRefresh()}catch(err){setMessage(err.message)}}
   return <motion.div className="modal-backdrop admin-backdrop" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} onClick={onClose}><motion.div className="admin-modal" initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} exit={{opacity:0,y:16}} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={onClose}><X/></button>
-    {!loggedIn ? <form className="login-form" onSubmit={login}><span className="admin-mark"><Shield/></span><span className="section-kicker">منطقة محمية</span><h2>دخول المدير</h2><p>أدخل البريد وكلمة المرور اللذين أعددتهما في Supabase.</p><label>البريد الإلكتروني<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} required autoComplete="username"/></label><label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} required autoComplete="current-password"/></label>{form.error&&<div className="form-error">{form.error}</div>}<button className="button button-gold full-button" disabled={form.busy}>{form.busy?'جارٍ التحقق…':'دخول آمن'} <ArrowLeft size={16}/></button></form>:
+    {!loggedIn ? <form className="login-form" onSubmit={authMode==='login'?login:authMode==='recover'?recoverPassword:saveNewPassword}><span className="admin-mark"><Shield/></span><span className="section-kicker">منطقة محمية</span><h2>{authMode==='login'?'دخول المدير':authMode==='recover'?'استعادة كلمة المرور':'تعيين كلمة مرور جديدة'}</h2><p>{authMode==='login'?'أدخل البريد وكلمة المرور اللذين أعددتهما في Supabase.':authMode==='recover'?'أدخل بريد المدير وسنرسل إليه رابط استعادة آمن.':'اكتب كلمة مرور جديدة (8 أحرف على الأقل).'}</p>{authMode!=='reset'&&<label>البريد الإلكتروني<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} required autoComplete="username"/></label>}{authMode!=='recover'&&<label>كلمة المرور<input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} required minLength={authMode==='reset'?8:1} autoComplete={authMode==='reset'?'new-password':'current-password'}/></label>}{form.error&&<div className="form-error">{form.error}</div>}{authMessage&&<div className="form-message">{authMessage}</div>}<button className="button button-gold full-button" disabled={form.busy}>{form.busy?'جارٍ الإرسال…':authMode==='login'?'دخول آمن':authMode==='recover'?'إرسال رابط الاستعادة':'حفظ كلمة المرور'} <ArrowLeft size={16}/></button>{authMode==='login'?<button type="button" className="logout-link" onClick={()=>{setAuthMode('recover');setForm({...form,error:''});setAuthMessage('')}}>نسيت كلمة المرور؟ استعدها بالبريد</button>:authMode==='recover'?<button type="button" className="logout-link" onClick={()=>{setAuthMode('login');setForm({...form,error:''});setAuthMessage('')}}>العودة إلى تسجيل الدخول</button>:null}</form>:
     <div className="admin-content"><span className="section-kicker">لوحة التحكم</span><h2>إدارة البطولة</h2><div className="admin-tabs"><button className={tab==='score'?'selected':''} onClick={()=>setTab('score')}>تحديث نتيجة</button><button className={tab==='create'?'selected':''} onClick={()=>setTab('create')}>إضافة مباراة</button><button className={tab==='manage'?'selected':''} onClick={()=>setTab('manage')}>الفرق واللاعبون</button></div>
     {tab==='manage'?<AdminManagement teams={teams} onRefresh={onRefresh}/>:tab==='score'?<form onSubmit={saveScore}><label>المباراة<select value={matchId} onChange={e=>{setMatchId(e.target.value);const m=matches.find(x=>x._id===e.target.value);if(m)setScore({team1Score:m.team1Score??'',team2Score:m.team2Score??'',team1Penalties:m.team1Penalties??'',team2Penalties:m.team2Penalties??''})}} required><option value="">اختر مباراة</option>{matches.map(m=><option key={m._id} value={m._id}>{m.team1Id?.name||'؟'} × {m.team2Id?.name||'؟'} · {rounds.find(r=>r[0]===m.round)?.[1]}</option>)}</select></label><div className="score-inputs">{['team1Score','team2Score'].map((field,i)=><label key={field}>{i?'نتيجة الفريق الثاني':'نتيجة الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})} required/></label>)}</div><div className="score-inputs">{['team1Penalties','team2Penalties'].map((field,i)=><label key={field}>{i?'ترجيح الفريق الثاني':'ترجيح الفريق الأول'}<input type="number" min="0" value={score[field]} onChange={e=>setScore({...score,[field]:e.target.value})}/></label>)}</div><p className="admin-hint">أدخل الترجيح عند تعادل نتيجة المباراة أو مجموع الذهاب والإياب.</p><button className="button button-gold full-button">حفظ النتيجة <ArrowLeft size={16}/></button></form>:<form onSubmit={createMatch}><div className="score-inputs"><label>الدور<select value={newMatch.round} onChange={e=>setNewMatch({...newMatch,round:e.target.value,legType:e.target.value==='Preliminary'?'1st Leg':'Single Match',tieId:`tie-${newMatch.bracketSlot}`})}>{rounds.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select></label><label>نوع المباراة<select value={newMatch.legType} onChange={e=>setNewMatch({...newMatch,legType:e.target.value})}><option>1st Leg</option><option>2nd Leg</option><option>Single Match</option></select></label></div><div className="score-inputs"><label>الفريق الأول<select required={newMatch.round==='Preliminary'} value={newMatch.team1Id} onChange={e=>setNewMatch({...newMatch,team1Id:e.target.value})}><option value="">اختر الفريق</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label><label>الفريق الثاني<select required={newMatch.round==='Preliminary'} value={newMatch.team2Id} onChange={e=>setNewMatch({...newMatch,team2Id:e.target.value})}><option value="">اختر الفريق / اتركه فارغاً لمتأهل لاحقاً</option>{teams.map(t=><option value={t._id} key={t._id}>{t.name}</option>)}</select></label></div><div className="score-inputs"><label>رقم المواجهة<input type="number" min="1" max="4" value={newMatch.bracketSlot} onChange={e=>setNewMatch({...newMatch,bracketSlot:Number(e.target.value),tieId:`tie-${e.target.value}`})}/></label>{newMatch.round==='Preliminary'&&<label>معرّف الذهاب والإياب<input value={newMatch.tieId} onChange={e=>setNewMatch({...newMatch,tieId:e.target.value})}/></label>}</div><button className="button button-gold full-button">إضافة إلى الجدول <ArrowLeft size={16}/></button></form>}{message&&<div className="form-message">{message}</div>}<button className="logout-link" onClick={async()=>{await signOutAdmin();setLoggedIn(false)}}>تسجيل الخروج</button>
     </div>}</motion.div></motion.div>;
