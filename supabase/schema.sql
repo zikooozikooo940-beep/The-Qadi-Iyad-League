@@ -14,6 +14,8 @@ create table if not exists public.players (
   name text not null,
   team_id uuid not null references public.teams(id) on delete cascade,
   goals integer not null default 0 check (goals >= 0),
+  appearances integer not null default 0 check (appearances >= 0),
+  minutes_played integer not null default 0 check (minutes_played >= 0),
   yellow_cards integer not null default 0 check (yellow_cards >= 0),
   red_cards integer not null default 0 check (red_cards >= 0),
   created_at timestamptz not null default now(),
@@ -34,6 +36,7 @@ create table if not exists public.matches (
   winner_id uuid references public.teams(id) on delete set null,
   match_date timestamptz,
   venue text,
+  video_url text,
   status text not null default 'scheduled' check (status in ('scheduled', 'live', 'completed')),
   bracket_slot integer check (bracket_slot is null or bracket_slot > 0),
   created_at timestamptz not null default now()
