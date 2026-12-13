@@ -139,6 +139,23 @@ export async function callRpc(name, values) {
   return responseData(response);
 }
 
+export async function uploadMatchVideo(file, matchId) {
+  if (!file || !matchId) throw new Error('اختر المباراة وملف الفيديو أولاً.');
+  if (!['video/mp4','video/webm','video/quicktime'].includes(file.type)) throw new Error('صيغة الفيديو المدعومة: MP4 أو WebM أو MOV.');
+  if (file.size > 50 * 1024 * 1024) throw new Error('حجم الفيديو الأقصى 50 ميغابايت.');
+  const token = await tokenForRequest();
+  if (token === publishableKey) throw new Error('سجّل الدخول كمدير لرفع الفيديو.');
+  const ext = ({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type];
+  const path = `${matchId}/${Date.now()}.${ext}`;
+  const response = await fetch(`${projectUrl}/storage/v1/object/match-videos/${path}`, {
+    method: 'POST',
+    headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, 'Content-Type': file.type, 'x-upsert': 'false' },
+    body: file
+  });
+  await responseData(response);
+  return `${projectUrl}/storage/v1/object/public/match-videos/${path}`;
+}
+
 async function mutate(table, filter, method, values) {
   const token = await tokenForRequest();
   const response = await fetch(`${projectUrl}/rest/v1/${table}${filter ? `?${filter}` : ''}`, {

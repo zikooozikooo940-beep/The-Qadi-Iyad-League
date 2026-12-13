@@ -10,6 +10,7 @@
 4. انسخ معرّف المستخدم UUID من قائمة المستخدمين. ضعه بدلاً من `PASTE-ADMIN-USER-UUID-HERE` في `supabase/bootstrap-admin.sql` وشغّل الاستعلام.
 5. عطّل التسجيل العام للمستخدمين من إعدادات Authentication؛ لا توجد صفحة تسجيل في الموقع.
 6. من Project Connect انسخ Project URL وPublishable key.
+7. لتفعيل فيديوهات المباريات، شغّل `supabase/match-videos-migration.sql` مرة واحدة. يستطيع المدير رفع MP4 أو WebM أو MOV حتى 50 ميغابايت، ويشاهده الزوار من ملف المباراة.
 
 ## ربطه بـGitHub Pages
 
@@ -27,6 +28,7 @@
 - `supabase/schema.sql`: الجداول وسياسات القراءة العامة وتعديل المدير.
 - `supabase/seed.sql`: الفرق واللاعبون الـ115.
 - `supabase/bootstrap-admin.sql`: ربط مستخدم Auth بدور مدير.
+- `supabase/match-videos-migration.sql`: مساحة تخزين فيديوهات المباريات وسياسات الرفع والعرض.
 - `client/src/lib/supabaseRest.js`: تسجيل الدخول وإدارة الجلسة وطلبات Data API.
 
 تسجيل الدخول يستخدم البريد وكلمة المرور التي أعددتها في Supabase. أسماء الفرق واللاعبون تُحمّل عند أول تشغيل من قاعدة البيانات؛ أضف المباريات من لوحة المدير بعد تهيئة القرعة.
