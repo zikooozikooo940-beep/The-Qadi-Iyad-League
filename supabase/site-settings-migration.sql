@@ -6,6 +6,8 @@ create table if not exists public.site_settings (
   updated_at timestamptz not null default now()
 );
 
+alter table public.site_settings add column if not exists maintenance_until timestamptz;
+
 insert into public.site_settings (id) values (true) on conflict (id) do nothing;
 
 alter table public.site_settings enable row level security;
@@ -21,3 +23,5 @@ create policy "admins manage site settings"
 
 grant select on public.site_settings to anon, authenticated;
 grant update on public.site_settings to authenticated;
+
+notify pgrst, 'reload schema';
