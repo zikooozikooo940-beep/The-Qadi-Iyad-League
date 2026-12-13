@@ -1,17 +1,17 @@
 insert into public.teams (name, slug) values
-  ('المجاهدون', 'al-mujahidoun'),
-  ('طريق الرحمة', 'tareeq-al-rahma'),
-  ('نور الهدى', 'noor-al-huda'),
-  ('فرسان الإيمان', 'fursan-al-iman'),
-  ('أسود التوحيد', 'usud-al-tawhid'),
-  ('جيل القرآن', 'jeel-al-quran'),
-  ('راية الحق', 'rayat-al-haq'),
-  ('صقور الإسلام', 'suqur-al-islam'),
-  ('فجر الأمة', 'fajr-al-umma'),
-  ('أنوار الهدى', 'anwar-al-huda'),
-  ('أهل العزيمة', 'ahl-al-azima'),
-  ('النور المبين', 'al-noor-al-mubeen')
-on conflict (slug) do nothing;
+  ('اتحاد قاضي عياض FC', 'al-mujahidoun'),
+  ('نهضة تزنيت', 'tareeq-al-rahma'),
+  ('رجاء المدينة FC', 'noor-al-huda'),
+  ('شباب الأطلس', 'fursan-al-iman'),
+  ('حسنية الأمل FC', 'usud-al-tawhid'),
+  ('أولمبيك الشباب', 'jeel-al-quran'),
+  ('اتحاد المجد FC', 'rayat-al-haq'),
+  ('نهضة المستقبل', 'suqur-al-islam'),
+  ('أمل تزنيت FC', 'fajr-al-umma'),
+  ('شباب الوحدة', 'anwar-al-huda'),
+  ('اتحاد النخبة FC', 'ahl-al-azima'),
+  ('رجاء الأطلس', 'al-noor-al-mubeen')
+on conflict (slug) do update set name = excluded.name;
 
 insert into public.players (name, team_id)
 select roster.name, teams.id

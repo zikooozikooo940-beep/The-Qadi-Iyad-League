@@ -16,7 +16,8 @@ const rounds = [['Preliminary','الدور التمهيدي'],['Quarter','ربع
 
 function teamFromDb(team) {
   if (!team) return null;
-  return { ...team, _id: team.id, logoUrl: team.logo_url || '', isPlaceholder: team.is_placeholder, players: (team.players || []).map(player => ({ ...player, _id: player.id, teamId: player.team_id, yellowCards: player.yellow_cards, redCards: player.red_cards, appearances: player.appearances || 0, minutesPlayed: player.minutes_played || 0 })) };
+  const officialName = fallbackTeams.find(item => item.slug === team.slug)?.name;
+  return { ...team, name: officialName || team.name, _id: team.id, logoUrl: team.logo_url || '', isPlaceholder: team.is_placeholder, players: (team.players || []).map(player => ({ ...player, _id: player.id, teamId: player.team_id, yellowCards: player.yellow_cards, redCards: player.red_cards, appearances: player.appearances || 0, minutesPlayed: player.minutes_played || 0 })) };
 }
 
 function matchFromDb(match) {
@@ -58,7 +59,8 @@ function App() {
         selectRows('matches','select=*,team1:teams!matches_team1_id_fkey(*),team2:teams!matches_team2_id_fkey(*),winner:teams!matches_winner_id_fkey(*)&order=bracket_slot.asc'),
         selectRows('players','select=*,team:teams(name)&goals=gt.0&order=goals.desc&limit=10')
       ]);
-      const mappedTeams = (teamData || []).map(teamFromDb);
+      const teamOrder = new Map(fallbackTeams.map((team, index) => [team.slug, index]));
+      const mappedTeams = (teamData || []).map(teamFromDb).sort((a, b) => (teamOrder.get(a.slug) ?? 99) - (teamOrder.get(b.slug) ?? 99));
       setTeams(mappedTeams); setMatches((matchData || []).map(matchFromDb));
       setStats({ players: mappedTeams.reduce((sum, team) => sum + team.players.length, 0), topScorers: (scorerData || []).map(playerFromDb) }); setError('');
     } catch (e) {
