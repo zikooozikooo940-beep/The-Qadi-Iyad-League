@@ -1,4 +1,6 @@
 -- Run once in the Supabase SQL Editor to enable admin uploads and public playback.
+alter table public.matches add column if not exists video_url text;
+
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('match-videos', 'match-videos', true, 52428800, array['video/mp4','video/webm','video/quicktime'])
 on conflict (id) do update set
