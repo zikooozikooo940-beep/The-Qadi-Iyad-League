@@ -45,6 +45,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [playerQuery, setPlayerQuery] = useState('');
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
@@ -78,6 +79,12 @@ function App() {
   const scheduledMatches = useMemo(()=>matches.filter(m=>m.status!=='completed' && m.team1Id && m.team2Id).sort((a,b)=>new Date(a.matchDate||'9999-12-31')-new Date(b.matchDate||'9999-12-31')),[matches]);
   const scheduleGroups = useMemo(()=>{const groups=new Map();for(const match of scheduledMatches){const date=match.matchDate?new Date(match.matchDate):null;const key=date?[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-'):'unscheduled';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(match)}return [...groups.entries()]},[scheduledMatches]);
   const completed = matches.filter(m=>m.status==='completed').length;
+  const matchingPlayers = useMemo(()=>{
+    const query=playerQuery.trim().normalize('NFD').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLocaleLowerCase('ar');
+    if(query.length<2)return [];
+    return teams.flatMap(team=>(team.players||[]).map(player=>({...player,teamName:team.name})))
+      .filter(player=>player.name.normalize('NFD').replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLocaleLowerCase('ar').includes(query)).slice(0,8);
+  },[teams,playerQuery]);
 
   return <div className="app-shell">
     <div className="ambient ambient-one"/><div className="ambient ambient-two"/>
@@ -86,7 +93,7 @@ function App() {
       <a className="brand" href="#home" aria-label="الرئيسية"><span className="brand-mark"><Trophy size={20}/></span><span><b>دوري القاضي عياض</b><small>موسم الأبطال · ٢٠٢٦</small></span></a>
       <button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)} aria-label="القائمة"><Menu/></button>
       <nav className={mobileNav?'nav-open':''}>
-        <a href="#home" onClick={()=>setMobileNav(false)}>الرئيسية</a><a href="#tournament" onClick={()=>setMobileNav(false)}>البطولة</a><a href="#teams" onClick={()=>setMobileNav(false)}>الفرق</a><a href="#scorers" onClick={()=>setMobileNav(false)}>الهدافون</a>
+        <a href="#home" onClick={()=>setMobileNav(false)}>الرئيسية</a><a href="#tournament" onClick={()=>setMobileNav(false)}>البطولة</a><a href="#teams" onClick={()=>setMobileNav(false)}>الفرق</a><a href="#player-search" onClick={()=>setMobileNav(false)}>ابحث عن لاعب</a><a href="#scorers" onClick={()=>setMobileNav(false)}>الهدافون</a>
         <button className="admin-link" onClick={()=>setAdminOpen(true)}><Shield size={15}/> لوحة المدير</button>
       </nav>
     </header>
@@ -138,6 +145,7 @@ function App() {
 
       <section className="section teams-section" id="teams">
         <div className="section-heading"><div><span className="section-kicker">فرسان الميدان</span><h2>الفرق <em>المشاركة</em></h2></div><span className="rounds-note">{teams.length || 12} فريقاً · {teams.reduce((sum,t)=>sum+(t.players?.length||0),0) || 115} لاعباً</span></div>
+        <div className="player-search" id="player-search"><div><span className="section-kicker">ملفك بين نجوم البطولة</span><h3>ابحث عن <em>اسمك</em></h3><p>اكتب اسمك لعرض فريقك ومشاركاتك وأهدافك.</p></div><div className="player-search-box"><input type="search" value={playerQuery} onChange={e=>setPlayerQuery(e.target.value)} placeholder="اكتب اسم اللاعب…" aria-label="ابحث عن لاعب" autoComplete="off"/><span className="player-search-icon"><Users size={17}/></span>{playerQuery.trim().length>=2&&<div className="player-search-results" role="listbox" aria-label="نتائج البحث">{matchingPlayers.length?matchingPlayers.map(player=><button type="button" role="option" key={player._id} onClick={()=>setSelectedPlayer(player)}><span className="search-result-avatar">{player.name.slice(0,1)}</span><span><b>{player.name}</b><small>{player.teamName}</small></span><span className="search-result-appearances">{player.appearances||0} مشاركة</span></button>):<p>ما لقيناش هاد الاسم. جرّب تكتب الاسم بطريقة أخرى.</p>}</div>}</div></div>
         {loading ? <div className="loading-row">نستعد لانطلاق الموسم…</div> : <div className="teams-grid">{teams.map((team,index)=><motion.button key={team._id} className="team-card" onClick={()=>setSelected(team)} initial={{opacity:0,y:18}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:.2}} transition={{duration:.45,delay:(index%4)*.06}} whileHover={{y:-6}}>
           <span className="team-rank">{String(index+1).padStart(2,'0')}</span><Crest team={team}/><span className="team-name">{team.name}</span><span className="team-players">{team.players?.length || 0} لاعباً</span><span className="team-open"><ArrowUpLeft size={15}/></span>
         </motion.button>)}</div>}
