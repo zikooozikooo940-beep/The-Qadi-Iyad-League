@@ -129,6 +129,16 @@ export async function deleteRows(table, filter) {
   return mutate(table, filter, 'DELETE');
 }
 
+export async function callRpc(name, values) {
+  const token = await tokenForRequest();
+  const response = await fetch(`${projectUrl}/rest/v1/rpc/${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(values)
+  });
+  return responseData(response);
+}
+
 async function mutate(table, filter, method, values) {
   const token = await tokenForRequest();
   const response = await fetch(`${projectUrl}/rest/v1/${table}${filter ? `?${filter}` : ''}`, {
